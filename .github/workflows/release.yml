@@ -1,0 +1,74 @@
+name: Publier une version
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Numéro de version (ex. 1.0.0)
+        required: true
+      changelog:
+        description: Nouveautés de cette version
+        required: false
+
+permissions:
+  contents: write
+
+concurrency: release
+
+env:
+  PLUGIN: Jellyfin.Plugin.SelectionFilms
+  # Version minimale de Jellyfin. À garder cohérente avec les paquets Jellyfin.* du .csproj.
+  TARGET_ABI: 12.4.0.0
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Vérifier le numéro de version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version attendue sous la forme 1.2.3"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ZIP=selection-films_$VERSION.zip" >> "$GITHUB_ENV"
+
+      - name: Tester
+        run: dotnet run --project tests
+
+      - name: Compiler
+        run: |
+          dotnet build "$PLUGIN" -c Release -o artifacts -p:Version="$VERSION.0"
+          zip -j "$ZIP" "artifacts/$PLUGIN.dll"
+
+      - name: Créer la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANGELOG: ${{ inputs.changelog }}
+        run: gh release create "v$VERSION" "$ZIP" --title "v$VERSION" --notes "$CHANGELOG" --target "$GITHUB_SHA"
+
+      - name: Mettre à jour le manifeste
+        env:
+          CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          python3 scripts/update_manifest.py \
+            --zip "$ZIP" \
+            --version "$VERSION.0" \
+            --target-abi "$TARGET_ABI" \
+            --source-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$ZIP" \
+            --owner "$GITHUB_REPOSITORY_OWNER" \
+            --changelog "$CHANGELOG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publie la version $VERSION"
+          git push

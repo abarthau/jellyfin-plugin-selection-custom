@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Sélection Films</title>
+</head>
+<body>
+<div id="SelectionFilmsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="SelectionFilmsForm">
+                <h1>Sélection Films</h1>
+
+                <h2>À voir prochainement</h2>
+                <p class="fieldDescription">Une liste privée par utilisateur, choisie parmi les films qu'il n'a pas vus et selon les genres qu'il regarde.</p>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" data-field="SoonEnabled" /><span>Activer cette liste</span></label>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" required data-field="SoonName" label="Nom de la liste" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="1" max="100" data-field="SoonSize" label="Nombre de films" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="0" max="10" step="0.1" data-field="SoonMinRating" label="Note minimale sur 10" />
+                    <div class="fieldDescription">0 pour ne pas filtrer. Les films sans note restent acceptés.</div>
+                </div>
+                <h3>Utilisateurs</h3>
+                <div data-users="SoonUserIds"></div>
+                <div class="fieldDescription">Si rien n'est coché, chaque utilisateur actif reçoit sa liste.</div>
+
+                <h2>À voir en famille</h2>
+                <p class="fieldDescription">Une seule liste, partagée entre les membres cochés.</p>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyEnabled" /><span>Activer cette liste</span></label>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" required data-field="FamilyName" label="Nom de la liste" />
+                </div>
+                <h3>Membres de la famille</h3>
+                <div data-users="FamilyUserIds"></div>
+                <div class="fieldDescription">Si rien n'est coché, seul le premier administrateur voit la liste.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyUnseenByAll" /><span>Écarter un film dès qu'un membre l'a vu</span></label>
+                    <div class="fieldDescription checkboxFieldDescription">Décoché : un film est écarté seulement quand tous les membres l'ont vu.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="1" max="100" data-field="FamilySize" label="Nombre de films" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="0" max="10" step="0.1" data-field="FamilyMinRating" label="Note minimale sur 10" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="0" max="18" data-field="FamilyMaxAge" label="Classification d'âge maximale" />
+                    <div class="fieldDescription">10 accepte par exemple « Tous publics » et PG, mais refuse 12 et PG-13.</div>
+                </div>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyAllowUnrated" /><span>Accepter les films sans classification d'âge</span></label>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="0" max="600" data-field="FamilyMaxMinutes" label="Durée maximale en minutes" />
+                    <div class="fieldDescription">0 pour ne pas limiter.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" data-field="FamilyGenres" label="Genres recherchés" />
+                    <div class="fieldDescription">Séparés par des virgules. Le film doit en avoir au moins un. Vide : tous les genres.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" data-field="FamilyExcludedGenres" label="Genres exclus" />
+                    <div class="fieldDescription">Séparés par des virgules. Un seul suffit à écarter le film.</div>
+                </div>
+
+                <h2>Mise à jour</h2>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" required min="1" max="365" data-field="RotationDays" label="Renouveler les sélections tous les (jours)" />
+                </div>
+                <div class="checkboxContainer">
+                    <label><input is="emby-checkbox" type="checkbox" data-field="RefreshWhenWatched" /><span>Remplacer un film dès qu'il a été vu</span></label>
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Enregistrer</span></button>
+                <button is="emby-button" type="submit" value="run" class="raised block"><span>Enregistrer et générer maintenant</span></button>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '72107376-c63b-4bae-b6e8-72793d61cc94';
+            var taskKey = 'SelectionFilmsRefresh';
+            var listFields = ['FamilyGenres', 'FamilyExcludedGenres'];
+            var page = document.querySelector('#SelectionFilmsPage');
+            var form = page.querySelector('#SelectionFilmsForm');
+
+            // Les GUID arrivent avec ou sans tirets selon leur origine.
+            function normalizeId(id) {
+                return id.replaceAll('-', '').toLowerCase();
+            }
+
+            function showError() {
+                Dashboard.hideLoadingMsg();
+                Dashboard.alert('Une erreur est survenue. Consultez les journaux du serveur.');
+            }
+
+            function renderUsers(container, users, selected) {
+                var ids = selected.map(normalizeId);
+                container.replaceChildren();
+                users.forEach(function (user) {
+                    var label = document.createElement('label');
+                    var input = document.createElement('input', { is: 'emby-checkbox' });
+                    var text = document.createElement('span');
+                    input.setAttribute('is', 'emby-checkbox');
+                    input.type = 'checkbox';
+                    input.value = user.Id;
+                    input.checked = ids.includes(normalizeId(user.Id));
+                    text.textContent = user.Name;
+                    label.append(input, text);
+                    container.append(label);
+                });
+            }
+
+            function load() {
+                Dashboard.showLoadingMsg();
+                Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(function (results) {
+                    var config = results[0];
+                    form.querySelectorAll('[data-field]').forEach(function (input) {
+                        var value = config[input.dataset.field];
+                        if (input.type === 'checkbox') {
+                            input.checked = value;
+                        } else {
+                            input.value = Array.isArray(value) ? value.join(', ') : value;
+                        }
+                    });
+                    form.querySelectorAll('[data-users]').forEach(function (container) {
+                        renderUsers(container, results[1], config[container.dataset.users] || []);
+                    });
+                    Dashboard.hideLoadingMsg();
+                }).catch(showError);
+            }
+
+            function readForm(config) {
+                form.querySelectorAll('[data-field]').forEach(function (input) {
+                    var field = input.dataset.field;
+                    if (input.type === 'checkbox') {
+                        config[field] = input.checked;
+                    } else if (input.type === 'number') {
+                        config[field] = Number(input.value);
+                    } else if (listFields.includes(field)) {
+                        config[field] = input.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                    } else {
+                        config[field] = input.value.trim();
+                    }
+                });
+                form.querySelectorAll('[data-users]').forEach(function (container) {
+                    config[container.dataset.users] = Array.from(container.querySelectorAll('input:checked'), function (i) { return i.value; });
+                });
+                return config;
+            }
+
+            function runTask() {
+                return ApiClient.getScheduledTasks().then(function (tasks) {
+                    var task = tasks.find(function (t) { return t.Key === taskKey; });
+                    return ApiClient.startScheduledTask(task.Id);
+                });
+            }
+
+            page.addEventListener('pageshow', load);
+
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var run = e.submitter && e.submitter.value === 'run';
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    return ApiClient.updatePluginConfiguration(pluginId, readForm(config));
+                }).then(function (result) {
+                    return run ? runTask().then(function () { return result; }) : result;
+                }).then(function (result) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                }).catch(showError);
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
