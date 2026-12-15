@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="../Jellyfin.Plugin.SelectionFilms/Selection/*.cs" />
+    <Compile Include="../Jellyfin.Plugin.SelectionFilms/Configuration/SelectionDefinition.cs" />
   </ItemGroup>
 
 </Project>

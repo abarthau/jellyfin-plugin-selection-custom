@@ -1,8 +1,8 @@
+using Jellyfin.Plugin.SelectionFilms.Configuration;
 using Jellyfin.Plugin.SelectionFilms.Selection;
 
 // Un mercredi : avec une rotation de 7 jours, la période va du lundi 14 au dimanche 20.
 var now = new DateTime(2026, 12, 16, 4, 0, 0);
-var noTaste = new Dictionary<string, double>();
 var failures = 0;
 
 void Check(string name, bool ok)
@@ -11,48 +11,118 @@ void Check(string name, bool ok)
     failures += ok ? 0 : 1;
 }
 
-Film Make(string name, double? rating = 7, int? age = 0, string? saga = null, int year = 2000, int? minutes = 90, string? key = null, params string[] genres)
-    => new()
+Candidate Make(
+    string name, double? rating = 7, string? saga = null, int year = 2000, string? key = null, FilmState? state = null,
+    string[]? genres = null, Dictionary<RuleField, object?>? values = null)
+    => new(
+        new Film
+        {
+            Id = Guid.NewGuid(), Name = name, Key = key ?? name, Rating = rating, Saga = saga, Genres = genres ?? [],
+            Released = new DateTime(year, 1, 1), Added = new DateTime(2020, 1, 1), Values = f => values?.GetValueOrDefault(f)
+        },
+        state ?? FilmState.None);
+
+string[] Names(Candidate[] films, SelectionDefinition definition, DateTime? at = null, string seed = "u")
+    => FilmSelector.Select(films, definition, seed, at ?? now).Films.Select(f => f.Name).ToArray();
+
+// Vrai si un film ayant cette valeur respecte la règle.
+bool Rule(object? value, RuleOperator op, params string[] values)
+    => RuleEvaluator.Compile([new SelectionRule { Field = RuleField.Genres, Operator = op, Values = values }], true, now)(
+        Make("a", values: new() { [RuleField.Genres] = value }));
+
+bool Refused(RuleOperator op, params string[] values)
+{
+    try
     {
-        Id = Guid.NewGuid(), Name = name, Key = key ?? name, Rating = rating, Age = age, Saga = saga, Minutes = minutes,
-        Genres = genres, Released = new DateTime(year, 1, 1), Added = new DateTime(2020, 1, 1)
-    };
+        Rule(1d, op, values);
+        return false;
+    }
+    catch (InvalidRuleException)
+    {
+        return true;
+    }
+}
 
-string[] Names(IEnumerable<Film> films, Criteria criteria, DateTime? at = null, string[]? watched = null, IReadOnlyDictionary<string, double>? taste = null)
-    => FilmSelector.Select(films, (watched ?? []).ToHashSet(), taste ?? noTaste, criteria, at ?? now).Select(f => f.Name).ToArray();
+string[] genres = ["Comédie", "Science-Fiction"];
+Check("texte : est l'un de, sans accents ni majuscules", Rule(genres, RuleOperator.IsAny, "drame", "COMEDIE") && !Rule(genres, RuleOperator.IsAny, "science"));
+Check("texte : n'est aucun de", Rule(genres, RuleOperator.IsNone, "Drame") && !Rule(genres, RuleOperator.IsNone, "Comédie"));
+Check("texte : comprend tous", Rule(genres, RuleOperator.IsAll, "comédie", "science-fiction") && !Rule(genres, RuleOperator.IsAll, "comédie", "drame"));
+Check("texte : contient", Rule(genres, RuleOperator.ContainsAny, "fiction") && !Rule(genres, RuleOperator.ContainsAny, "drame"));
+Check("texte : ne contient pas", Rule(genres, RuleOperator.ContainsNone, "drame") && !Rule(genres, RuleOperator.ContainsNone, "fiction"));
+Check("nombre : au moins, au plus", Rule(7.3, RuleOperator.AtLeast, "7.3") && Rule(7.3, RuleOperator.AtMost, "7.3") && !Rule(7.3, RuleOperator.AtLeast, "7.4"));
+Check("nombre : égal, différent", Rule(2010d, RuleOperator.Equal, "2010") && Rule(2011d, RuleOperator.NotEqual, "2010") && !Rule(2010d, RuleOperator.NotEqual, "2010"));
+Check("date : avant, après", Rule(new DateTime(1994, 5, 1), RuleOperator.Before, "1995-01-01") && Rule(new DateTime(1994, 5, 1), RuleOperator.After, "1994-04-30") && !Rule(new DateTime(1994, 5, 1, 12, 0, 0), RuleOperator.After, "1994-05-01"));
+Check("date : derniers jours", Rule(now.AddDays(-29), RuleOperator.InLastDays, "30") && !Rule(now.AddDays(-31), RuleOperator.InLastDays, "30") && Rule(now.AddDays(-31), RuleOperator.NotInLastDays, "30"));
+Check("oui / non", Rule(true, RuleOperator.IsTrue) && Rule(false, RuleOperator.IsFalse) && !Rule(false, RuleOperator.IsTrue));
+Check("information absente", !Rule(null, RuleOperator.AtLeast, "1") && !Rule(Array.Empty<string>(), RuleOperator.IsAny, "x") && Rule(null, RuleOperator.IsNone, "x") && Rule(null, RuleOperator.IsMissing) && !Rule(null, RuleOperator.IsPresent) && Rule(1d, RuleOperator.IsPresent));
+Check("information absente acceptée sur demande", RuleEvaluator.Compile([new() { Field = RuleField.Year, Operator = RuleOperator.AtLeast, Values = ["1"], AcceptMissing = true }], true, now)(Make("a")));
+Check("règles mal remplies signalées", Refused(RuleOperator.AtLeast) && Refused(RuleOperator.AtLeast, "abc") && Refused(RuleOperator.IsAny, " ") && Refused(RuleOperator.Before, "12/05/2020") && Refused(RuleOperator.InLastDays, "-1"));
 
-var family = new Criteria { MinRating = 6, MaxAge = 10, RequiredGenres = ["Familial", "Animation"], ExcludedGenres = ["Horreur"], MaxMinutes = 120 };
+SelectionRule yearRule = new() { Field = RuleField.Year, Operator = RuleOperator.AtLeast, Values = ["2000"] };
+SelectionRule runtimeRule = new() { Field = RuleField.Runtime, Operator = RuleOperator.AtMost, Values = ["100"] };
+Candidate[] two =
+[
+    Make("les deux", values: new() { [RuleField.Year] = 2005d, [RuleField.Runtime] = 90d }),
+    Make("une seule", values: new() { [RuleField.Year] = 2005d, [RuleField.Runtime] = 150d }),
+    Make("aucune", values: new() { [RuleField.Year] = 1990d, [RuleField.Runtime] = 150d })
+];
+Check("toutes les règles", Names(two, new() { Rules = [yearRule, runtimeRule] }).SequenceEqual(["les deux"]));
+Check("une seule règle suffit", Names(two, new() { Rules = [yearRule, runtimeRule], MatchAll = false }).Order().SequenceEqual(["les deux", "une seule"]));
+Check("sans règle, tous les films", Names(two, new()).Length == 3);
 
-Check("écarte les films vus", Names([Make("a"), Make("b")], new(), watched: ["a"]).SequenceEqual(["b"]));
-Check("écarte les copies d'un même film", Names([Make("a", key: "x"), Make("b", key: "x")], new()).Length == 1);
-Check("respecte la note minimale", Names([Make("a", 5.9), Make("b", 6)], new() { MinRating = 6 }).SequenceEqual(["b"]));
-Check("accepte un film sans note", Names([Make("a", null)], new() { MinRating = 6 }).Length == 1);
-Check("famille : accepte un film adapté", Names([Make("a", genres: "Familial")], family).Length == 1);
-Check("famille : refuse une classification trop haute", Names([Make("a", age: 12, genres: "Familial")], family).Length == 0);
-Check("famille : refuse un film non classé", Names([Make("a", age: null, genres: "Familial")], family).Length == 0);
-Check("famille : accepte un film non classé si demandé", Names([Make("a", age: null, genres: "Familial")], family with { AllowUnrated = true }).Length == 1);
-Check("famille : refuse un drame « tous publics »", Names([Make("a", genres: "Drame")], family).Length == 0);
-Check("famille : un genre exclu l'emporte", Names([Make("a", genres: ["Animation", "Horreur"])], family).Length == 0);
-Check("famille : respecte la durée", Names([Make("a", minutes: 121, genres: "Familial")], family).Length == 0);
-Check("ignore accents et majuscules", Names([Make("a", genres: "COMEDIE")], new() { RequiredGenres = ["Comédie"] }).Length == 1);
+Candidate[] states =
+[
+    Make("vu par tous", state: new() { SeenByAny = true, SeenByAll = true, PlayCount = 2, Favorite = true }),
+    Make("vu par un", state: new() { SeenByAny = true }),
+    Make("jamais vu")
+];
+string[] Watch(WatchFilter filter) => Names(states, new() { Watch = filter, Order = SelectionOrder.Title });
+Check("films vus par personne", Watch(WatchFilter.Unseen).SequenceEqual(["jamais vu"]));
+Check("films restant à voir pour quelqu'un", Watch(WatchFilter.NotSeenByAll).SequenceEqual(["jamais vu", "vu par un"]));
+Check("films déjà vus", Watch(WatchFilter.Seen).SequenceEqual(["vu par tous", "vu par un"]));
+Check("tous les films", Watch(WatchFilter.Everything).Length == 3);
+Check("règle sur le nombre de lectures et les favoris", Names(states, new()
+{
+    Watch = WatchFilter.Everything,
+    Rules = [new() { Field = RuleField.PlayCount, Operator = RuleOperator.AtLeast, Values = ["2"] }, new() { Field = RuleField.Favorite, Operator = RuleOperator.IsTrue }]
+}).SequenceEqual(["vu par tous"]));
 
-Film[] saga = [Make("3", saga: "s", year: 2003), Make("1", saga: "s", year: 2001), Make("2", saga: "s", year: 2002)];
-Check("saga : commence par le premier", Names(saga, new()).SequenceEqual(["1"]));
-Check("saga : propose la suite", Names(saga, new(), watched: ["1"]).SequenceEqual(["2"]));
-Check("saga : pas de suite si le premier est refusé",
-    Names([Make("1", age: 16, saga: "s", year: 2001), Make("2", saga: "s", year: 2002)], new() { MaxAge = 10 }).Length == 0);
+Candidate[] Saga(bool firstSeen) =>
+[
+    Make("3", saga: "s", year: 2003),
+    Make("1", saga: "s", year: 2001, state: firstSeen ? new() { SeenByAny = true } : null),
+    Make("2", saga: "s", year: 2002, values: new() { [RuleField.Year] = 2002d })
+];
+Check("saga : premier film seulement", Names(Saga(false), new() { FirstOfSaga = true }).SequenceEqual(["1"]));
+Check("saga : propose la suite", Names(Saga(true), new() { FirstOfSaga = true }).SequenceEqual(["2"]));
+Check("saga : pas de suite si le premier est refusé", Names(Saga(false), new() { FirstOfSaga = true, Rules = [yearRule] }).Length == 0);
+Check("saga : option décochée", Names(Saga(false), new()).Length == 3);
+Check("une seule copie d'un film, celle qui convient", Names(
+    [Make("hd", key: "x", values: new() { [RuleField.Year] = 1080d }), Make("4k", key: "x", values: new() { [RuleField.Year] = 2160d })],
+    new() { Rules = [yearRule] }).SequenceEqual(["4k"]));
 
-var many = Enumerable.Range(0, 200).Select(i => Make("film" + i, 6 + (i % 4), genres: i % 2 == 0 ? "Action" : "Comédie")).ToArray();
-var week = Names(many, new() { Seed = "u" });
-Check("respecte le nombre de films", week.Length == 20);
-Check("reste stable pendant la semaine", week.SequenceEqual(Names(many.Reverse(), new() { Seed = "u" }, now.AddDays(4))));
-Check("change la semaine suivante", !week.SequenceEqual(Names(many, new() { Seed = "u" }, now.AddDays(5))));
-Check("varie selon l'utilisateur", !week.SequenceEqual(Names(many, new() { Seed = "v" })));
+Candidate[] mixed = [Make("b", 5, year: 1990), Make("a", 9, year: 2010), Make("É", null, year: 2000)];
+string[] Order(SelectionOrder order) => Names(mixed, new() { Order = order });
+Check("ordre : note, film sans note en dernier", Order(SelectionOrder.CommunityRating).SequenceEqual(["a", "b", "É"]));
+Check("ordre : sortie", Order(SelectionOrder.NewestRelease).SequenceEqual(["a", "É", "b"]) && Order(SelectionOrder.OldestRelease).SequenceEqual(["b", "É", "a"]));
+Check("ordre : titre", Order(SelectionOrder.Title).SequenceEqual(["a", "b", "É"]));
 
-var taste = FilmSelector.BuildTaste(Enumerable.Range(0, 10).Select(i => (Make("vu" + i, genres: "Action"), false)).Append((Make("c", genres: "Comédie"), false)));
-var tasted = FilmSelector.Select(many, new HashSet<string>(), taste, new() { Seed = "u" }, now);
-var actions = tasted.Count(f => f.Genres.Contains("Action"));
-Check($"favorise les genres regardés, sans exclusivité ({actions}/20 action)", actions is > 10 and < 20);
+var many = Enumerable.Range(0, 200).Select(i => Make("film" + i, 6 + (i % 4), genres: [i % 2 == 0 ? "Action" : "Comédie"])).ToArray();
+foreach (var order in new[] { SelectionOrder.Recommended, SelectionOrder.Random })
+{
+    var week = Names(many, new() { Order = order });
+    Check($"{order} : respecte le nombre de films", week.Length == 20);
+    Check($"{order} : stable pendant la semaine", week.SequenceEqual(Names(many.Reverse().ToArray(), new() { Order = order }, now.AddDays(4))));
+    Check($"{order} : change la semaine suivante", !week.SequenceEqual(Names(many, new() { Order = order }, now.AddDays(5))));
+    Check($"{order} : varie selon le destinataire", !week.SequenceEqual(Names(many, new() { Order = order }, seed: "v")));
+}
+
+FilmState seen = new() { SeenByAny = true, SeenByAll = true };
+var history = Enumerable.Range(0, 10).Select(i => Make("vu" + i, genres: ["Action"], state: seen)).Append(Make("c", genres: ["Comédie"], state: seen));
+var tasted = FilmSelector.Select(many.Concat(history).ToArray(), new(), "u", now);
+var actions = tasted.Films.Count(f => f.Genres.Contains("Action"));
+Check($"conseillé : favorise les genres regardés, sans exclusivité ({actions}/20)", actions is > 10 and < 20);
+Check("compte les films possibles", tasted.MatchCount == 200);
 Check("bibliothèque vide", Names([], new()).Length == 0);
 
 Console.WriteLine(failures == 0 ? "Tous les tests passent." : $"{failures} test(s) en échec.");

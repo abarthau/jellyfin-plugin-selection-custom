@@ -2,85 +2,52 @@
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-    <title>Sélection Films</title>
+    <title>Sélection Custom</title>
 </head>
 <body>
-<div id="SelectionFilmsPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+<div id="SelectionCustomPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-select,emby-button">
+    <style>
+        #SelectionCustomPage .sc-card { background: rgba(128, 128, 128, .13); border-radius: .4em; margin: 0 0 1em; }
+        #SelectionCustomPage .sc-card > summary { cursor: pointer; padding: 1em; }
+        #SelectionCustomPage .sc-title { font-size: 1.15em; font-weight: 600; }
+        #SelectionCustomPage .sc-summary { opacity: .75; margin-left: .6em; }
+        #SelectionCustomPage .sc-body { padding: 0 1em 1em; }
+        #SelectionCustomPage .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 1em; align-items: end; }
+        #SelectionCustomPage .sc-field { display: block; }
+        #SelectionCustomPage .sc-field > span { display: block; margin-bottom: .3em; opacity: .85; }
+        #SelectionCustomPage .sc-field input, #SelectionCustomPage .sc-field select, #SelectionCustomPage .sc-rule input:not([type=checkbox]), #SelectionCustomPage .sc-rule select { width: 100%; box-sizing: border-box; margin: 0; }
+        #SelectionCustomPage select { padding: .5em; appearance: auto; text-overflow: ellipsis; }
+        #SelectionCustomPage .sc-check { display: inline-flex; align-items: center; gap: .5em; margin: .4em 1.2em .4em 0; cursor: pointer; }
+        #SelectionCustomPage .sc-check input { width: 1.15em; height: 1.15em; margin: 0; accent-color: #00a4dc; }
+        #SelectionCustomPage .sc-rule { display: grid; grid-template-columns: minmax(10em, 1fr) minmax(10em, 1fr) minmax(12em, 2fr) auto; gap: .6em; align-items: start; padding: .7em 0; border-top: 1px solid rgba(128, 128, 128, .3); }
+        #SelectionCustomPage .sc-chips { display: flex; flex-wrap: wrap; gap: .4em; margin-bottom: .4em; }
+        #SelectionCustomPage .sc-chips:empty { display: none; }
+        #SelectionCustomPage .sc-chip { background: #00698c; color: #fff; border: 0; border-radius: 1em; padding: .3em .8em; font: inherit; cursor: pointer; }
+        #SelectionCustomPage .sc-actions { display: flex; flex-wrap: wrap; gap: .5em; margin-top: 1em; }
+        #SelectionCustomPage .sc-actions button { margin: 0; }
+        #SelectionCustomPage .sc-preview { margin-top: 1em; }
+        #SelectionCustomPage .sc-preview ol { columns: 2 18em; margin: .5em 0 0; padding-left: 2em; }
+        #SelectionCustomPage h3 { margin: 1.4em 0 .5em; }
+        @media (max-width: 45em) { #SelectionCustomPage .sc-rule { grid-template-columns: 1fr; } }
+    </style>
     <div data-role="content">
         <div class="content-primary">
-            <form id="SelectionFilmsForm">
-                <h1>Sélection Films</h1>
+            <form id="SelectionCustomForm" novalidate>
+                <h1>Sélection Custom</h1>
+                <p>Chaque sélection devient une liste de lecture, tenue à jour par le plugin.</p>
+                <div id="scList"></div>
 
-                <h2>À voir prochainement</h2>
-                <p class="fieldDescription">Une liste privée par utilisateur, choisie parmi les films qu'il n'a pas vus et selon les genres qu'il regarde.</p>
-                <div class="checkboxContainer">
-                    <label><input is="emby-checkbox" type="checkbox" data-field="SoonEnabled" /><span>Activer cette liste</span></label>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="text" required data-field="SoonName" label="Nom de la liste" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="1" max="100" data-field="SoonSize" label="Nombre de films" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="0" max="10" step="0.1" data-field="SoonMinRating" label="Note minimale sur 10" />
-                    <div class="fieldDescription">0 pour ne pas filtrer. Les films sans note restent acceptés.</div>
-                </div>
-                <h3>Utilisateurs</h3>
-                <div data-users="SoonUserIds"></div>
-                <div class="fieldDescription">Si rien n'est coché, chaque utilisateur actif reçoit sa liste.</div>
-
-                <h2>À voir en famille</h2>
-                <p class="fieldDescription">Une seule liste, partagée entre les membres cochés.</p>
-                <div class="checkboxContainer">
-                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyEnabled" /><span>Activer cette liste</span></label>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="text" required data-field="FamilyName" label="Nom de la liste" />
-                </div>
-                <h3>Membres de la famille</h3>
-                <div data-users="FamilyUserIds"></div>
-                <div class="fieldDescription">Si rien n'est coché, seul le premier administrateur voit la liste.</div>
-                <div class="checkboxContainer checkboxContainer-withDescription">
-                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyUnseenByAll" /><span>Écarter un film dès qu'un membre l'a vu</span></label>
-                    <div class="fieldDescription checkboxFieldDescription">Décoché : un film est écarté seulement quand tous les membres l'ont vu.</div>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="1" max="100" data-field="FamilySize" label="Nombre de films" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="0" max="10" step="0.1" data-field="FamilyMinRating" label="Note minimale sur 10" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="0" max="18" data-field="FamilyMaxAge" label="Classification d'âge maximale" />
-                    <div class="fieldDescription">10 accepte par exemple « Tous publics » et PG, mais refuse 12 et PG-13.</div>
-                </div>
-                <div class="checkboxContainer">
-                    <label><input is="emby-checkbox" type="checkbox" data-field="FamilyAllowUnrated" /><span>Accepter les films sans classification d'âge</span></label>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="0" max="600" data-field="FamilyMaxMinutes" label="Durée maximale en minutes" />
-                    <div class="fieldDescription">0 pour ne pas limiter.</div>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="text" data-field="FamilyGenres" label="Genres recherchés" />
-                    <div class="fieldDescription">Séparés par des virgules. Le film doit en avoir au moins un. Vide : tous les genres.</div>
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="text" data-field="FamilyExcludedGenres" label="Genres exclus" />
-                    <div class="fieldDescription">Séparés par des virgules. Un seul suffit à écarter le film.</div>
-                </div>
+                <h2>Ajouter une sélection</h2>
+                <div class="sc-actions" id="scTemplates"></div>
 
                 <h2>Mise à jour</h2>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" required min="1" max="365" data-field="RotationDays" label="Renouveler les sélections tous les (jours)" />
-                </div>
-                <div class="checkboxContainer">
-                    <label><input is="emby-checkbox" type="checkbox" data-field="RefreshWhenWatched" /><span>Remplacer un film dès qu'il a été vu</span></label>
-                </div>
+                <label class="sc-check"><input type="checkbox" id="scRefreshWhenWatched" /><span>Mettre les listes à jour dès qu'un film a été vu</span></label>
+                <div class="fieldDescription">Une mise à jour a aussi lieu chaque nuit. Son horaire se règle dans les tâches planifiées.</div>
 
-                <button is="emby-button" type="submit" class="raised button-submit block"><span>Enregistrer</span></button>
-                <button is="emby-button" type="submit" value="run" class="raised block"><span>Enregistrer et générer maintenant</span></button>
+                <div class="sc-actions">
+                    <button type="submit" class="raised button-submit emby-button"><span>Enregistrer</span></button>
+                    <button type="submit" value="run" class="raised emby-button"><span>Enregistrer et générer maintenant</span></button>
+                </div>
             </form>
         </div>
     </div>
@@ -88,73 +55,432 @@
         (function () {
             var pluginId = '72107376-c63b-4bae-b6e8-72793d61cc94';
             var taskKey = 'SelectionFilmsRefresh';
-            var listFields = ['FamilyGenres', 'FamilyExcludedGenres'];
-            var page = document.querySelector('#SelectionFilmsPage');
-            var form = page.querySelector('#SelectionFilmsForm');
+            var page = document.querySelector('#SelectionCustomPage');
+            var form = page.querySelector('#SelectionCustomForm');
+            var list = page.querySelector('#scList');
+
+            // Les identifiants correspondent aux énumérations de SelectionDefinition.cs.
+            // Types : list (valeurs connues), text (texte libre), language, number, date, bool.
+            var fieldGroups = {
+                'Film': {
+                    Title: ['Titre', 'text'], Overview: ['Résumé', 'text'], Tagline: ['Accroche', 'text'],
+                    Genres: ['Genre', 'list'], Tags: ['Étiquette', 'list'], Saga: ['Saga', 'list'],
+                    Studios: ['Studio', 'list'], Countries: ['Pays de production', 'list'],
+                    OriginalLanguage: ['Langue originale', 'language'],
+                    Year: ['Année', 'number'], ReleaseDate: ['Date de sortie', 'date'], Runtime: ['Durée', 'number', 'minutes']
+                },
+                'Notes et âge': {
+                    CommunityRating: ['Note du public', 'number', 'sur 10'], CriticRating: ['Note de la critique', 'number', 'sur 100'],
+                    AgeRating: ['Âge conseillé', 'number', 'ans'], OfficialRating: ['Classification exacte', 'list']
+                },
+                'Équipe': {
+                    Actors: ['Acteur', 'list'], Directors: ['Réalisateur', 'list'], Writers: ['Scénariste', 'list'],
+                    Producers: ['Producteur', 'list'], Composers: ['Compositeur', 'list']
+                },
+                'Spectateurs': {
+                    Favorite: ['Favori', 'bool'], InProgress: ['Lecture en cours', 'bool'],
+                    PlayCount: ['Nombre de lectures', 'number'], LastPlayed: ['Dernière lecture', 'date']
+                },
+                'Image et son': {
+                    Resolution: ['Résolution', 'number', 'lignes (4K : 2160)'], VideoRange: ['HDR / Dolby Vision', 'list'],
+                    VideoCodec: ['Codec vidéo', 'list'], FrameRate: ['Images par seconde', 'number'], Is3D: ['Film en 3D', 'bool'],
+                    AudioLanguages: ['Langue audio', 'language'], AudioCodecs: ['Codec audio', 'list'],
+                    AudioChannels: ['Canaux audio', 'number', '(5.1 : 6, 7.1 : 8)'],
+                    SubtitleLanguages: ['Langue des sous-titres', 'language'], HasSubtitles: ['Sous-titres présents', 'bool']
+                },
+                'Fichier': {
+                    Libraries: ['Bibliothèque', 'list'], DateAdded: ["Date d'ajout", 'date'], FileSize: ['Taille du fichier', 'number', 'Go'],
+                    Bitrate: ['Débit total', 'number', 'Mbit/s'], Container: ['Format de fichier', 'list'], Path: ['Chemin du fichier', 'text'],
+                    HasTrailer: ['Bande-annonce en ligne', 'bool']
+                }
+            };
+            var fields = Object.assign.apply(null, [{}].concat(Object.values(fieldGroups)));
+
+            var listOperators = {
+                IsAny: "est l'un de", IsNone: "n'est aucun de", IsAll: 'comprend tous',
+                ContainsAny: 'contient le texte', ContainsNone: 'ne contient pas le texte'
+            };
+            var presence = { IsPresent: 'est renseigné', IsMissing: "n'est pas renseigné" };
+            var operators = {
+                list: Object.assign({}, listOperators, presence),
+                text: Object.assign({ ContainsAny: 'contient', ContainsNone: 'ne contient pas', IsAny: 'est exactement' }, presence),
+                language: Object.assign({ IsAny: "est l'une de", IsNone: "n'est aucune de", IsAll: 'comprend toutes' }, presence),
+                number: Object.assign({ AtLeast: 'au moins', AtMost: 'au plus', Equal: 'égal à', NotEqual: 'différent de' }, presence),
+                date: Object.assign({ InLastDays: 'dans les derniers', NotInLastDays: 'il y a plus de', After: 'après le', Before: 'avant le' }, presence),
+                bool: { IsTrue: 'oui', IsFalse: 'non' }
+            };
+            var dayOperators = ['InLastDays', 'NotInLastDays'];
+            // Ces comparaisons acceptent déjà une information absente, ou portent justement dessus.
+            var noMissingOption = ['IsNone', 'ContainsNone', 'NotEqual', 'NotInLastDays', 'IsTrue', 'IsFalse', 'IsPresent', 'IsMissing'];
+
+            var audiences = { EachUser: 'Une liste privée par utilisateur', Shared: 'Une seule liste partagée' };
+            var watchFilters = {
+                Unseen: "Que personne n'a vus", NotSeenByAll: "Que quelqu'un n'a pas vus",
+                Seen: 'Déjà vus', Everything: 'Tous les films'
+            };
+            var orders = {
+                Recommended: 'Conseillé', Random: 'Aléatoire', CommunityRating: 'Mieux notés par le public',
+                CriticRating: 'Mieux notés par la critique', RecentlyAdded: 'Ajoutés récemment', NewestRelease: 'Sortis récemment',
+                OldestRelease: 'Plus anciens', Shortest: 'Plus courts', Longest: 'Plus longs', Title: 'Titre'
+            };
+
+            var highRating = function (value) { return { Field: 'CommunityRating', Operator: 'AtLeast', Values: [value] }; };
+            var templates = {
+                'Sélection vide': {},
+                'Film en famille': {
+                    Name: 'À voir en famille', Audience: 'Shared', FirstOfSaga: true,
+                    Rules: [{ Field: 'AgeRating', Operator: 'AtMost', Values: ['10'] }, { Field: 'Genres', Operator: 'IsAny', Values: ['Familial', 'Family', 'Animation'] }]
+                },
+                'Soirée courte': { Name: "Moins d'1 h 40", Rules: [{ Field: 'Runtime', Operator: 'AtMost', Values: ['100'] }, highRating('6.5')] },
+                'Pépites oubliées': { Name: 'Pépites oubliées', Rules: [highRating('7.5'), { Field: 'DateAdded', Operator: 'NotInLastDays', Values: ['365'] }] },
+                'Nouveautés': { Name: 'Nouveautés', Order: 'RecentlyAdded', Rules: [{ Field: 'DateAdded', Operator: 'InLastDays', Values: ['30'] }] },
+                'À revoir': { Name: 'À revoir', Watch: 'Seen', Rules: [{ Field: 'LastPlayed', Operator: 'NotInLastDays', Values: ['730'] }, highRating('7')] },
+                'Plein les yeux': { Name: 'Plein les yeux', Rules: [{ Field: 'Resolution', Operator: 'AtLeast', Values: ['2160'] }, { Field: 'VideoRange', Operator: 'IsAny', Values: ['HDR', 'Dolby Vision'] }], MatchAll: true }
+            };
+
+            var users = [];
+            var selections = [];
+            var languages = {};
+            var suggestions = {};
+
+            function el(tag, props) {
+                var node = Object.assign(document.createElement(tag), props || {});
+                node.append.apply(node, Array.prototype.slice.call(arguments, 2));
+                return node;
+            }
 
             // Les GUID arrivent avec ou sans tirets selon leur origine.
             function normalizeId(id) {
                 return id.replaceAll('-', '').toLowerCase();
             }
 
-            function showError() {
-                Dashboard.hideLoadingMsg();
-                Dashboard.alert('Une erreur est survenue. Consultez les journaux du serveur.');
+            // crypto.randomUUID n'existe pas en HTTP, courant sur un réseau local.
+            function newId() {
+                return Array.from(crypto.getRandomValues(new Uint8Array(8)), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
             }
 
-            function renderUsers(container, users, selected) {
-                var ids = selected.map(normalizeId);
-                container.replaceChildren();
-                users.forEach(function (user) {
-                    var label = document.createElement('label');
-                    var input = document.createElement('input', { is: 'emby-checkbox' });
-                    var text = document.createElement('span');
-                    input.setAttribute('is', 'emby-checkbox');
-                    input.type = 'checkbox';
-                    input.value = user.Id;
-                    input.checked = ids.includes(normalizeId(user.Id));
-                    text.textContent = user.Name;
-                    label.append(input, text);
-                    container.append(label);
+            function newSelection(values) {
+                return Object.assign({
+                    Id: newId(), Name: 'Nouvelle sélection', Enabled: true, Audience: 'EachUser', UserIds: [], Watch: 'Unseen',
+                    MatchAll: true, Rules: [], FirstOfSaga: false, Order: 'Recommended', Size: 20, RotationDays: 7
+                }, structuredClone(values));
+            }
+
+            function showError(message) {
+                Dashboard.hideLoadingMsg();
+                Dashboard.alert(typeof message === 'string' ? message : 'Une erreur est survenue. Consultez les journaux du serveur.');
+            }
+
+            function select(options, value, onChange) {
+                var node = el('select', { className: 'emby-select emby-select-withcolor' });
+                Object.entries(options).forEach(function (o) { node.append(el('option', { value: o[0], textContent: o[1] })); });
+                node.value = value;
+                node.addEventListener('change', function () { onChange(node.value); });
+                return node;
+            }
+
+            function input(type, value, onInput, props) {
+                var node = el('input', Object.assign({ type: type, className: 'emby-input', value: value, required: true }, props));
+                node.addEventListener('input', function () { onInput(node.value); });
+                return node;
+            }
+
+            function labelled(text, control) {
+                return el('label', { className: 'sc-field' }, el('span', { textContent: text }), control);
+            }
+
+            function checkbox(text, checked, onChange) {
+                var box = el('input', { type: 'checkbox', checked: checked });
+                box.addEventListener('change', function () { onChange(box.checked); });
+                return el('label', { className: 'sc-check' }, box, el('span', { textContent: text }));
+            }
+
+            function button(text, onClick, className) {
+                var node = el('button', { type: 'button', className: 'raised emby-button ' + (className || '') }, el('span', { textContent: text }));
+                node.addEventListener('click', onClick);
+                return node;
+            }
+
+            function loadSuggestions(field) {
+                if (!suggestions[field]) {
+                    suggestions[field] = ApiClient.getJSON(ApiClient.getUrl('SelectionCustom/Suggestions', { field: field }))
+                        .catch(function () { delete suggestions[field]; return []; });
+                }
+                return suggestions[field];
+            }
+
+            // Plusieurs valeurs, sous forme d'étiquettes qu'un clic retire.
+            function chipsEditor(rule, type) {
+                var chips = el('div', { className: 'sc-chips' });
+                var options = el('datalist', { id: 'scOptions' + newId() });
+                var entry = el('input', { type: 'text', className: 'emby-input', placeholder: 'Ajouter une valeur, puis Entrée' });
+                entry.setAttribute('list', options.id);
+                entry.setAttribute('aria-label', 'Ajouter une valeur');
+
+                function draw() {
+                    chips.replaceChildren.apply(chips, rule.Values.map(function (value, index) {
+                        var text = type === 'language' ? languages[value] || value : value;
+                        var chip = el('button', { type: 'button', className: 'sc-chip', textContent: text + ' ✕', title: 'Retirer' });
+                        chip.addEventListener('click', function () { rule.Values.splice(index, 1); draw(); });
+                        return chip;
+                    }));
+                }
+
+                function add(drawDelay) {
+                    var text = entry.value.trim();
+                    if (!text) {
+                        return;
+                    }
+                    if (type === 'language') {
+                        var known = Object.keys(languages).find(function (code) { return languages[code].toLowerCase() === text.toLowerCase(); });
+                        text = known || text;
+                    }
+                    if (!rule.Values.includes(text)) {
+                        rule.Values.push(text);
+                    }
+                    setTimeout(function () {
+                        entry.value = '';
+                        draw();
+                    }, drawDelay);
+                }
+
+                entry.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        add(0);
+                    }
                 });
+                // Choix dans la liste de suggestions.
+                entry.addEventListener('input', function (e) {
+                    if (!e.inputType || e.inputType === 'insertReplacementText') {
+                        add(0);
+                    }
+                });
+                // Valeur tapée mais non validée. L'affichage attend : s'il changeait tout de suite,
+                // le bouton que l'utilisateur est en train de cliquer se déplacerait sous la souris.
+                entry.addEventListener('change', function () { add(300); });
+
+                if (type === 'language') {
+                    options.append.apply(options, Object.values(languages).map(function (name) { return el('option', { value: name }); }));
+                } else if (type === 'list') {
+                    entry.addEventListener('focus', function () {
+                        loadSuggestions(rule.Field).then(function (values) {
+                            options.replaceChildren.apply(options, values.map(function (v) { return el('option', { value: v }); }));
+                        });
+                    }, { once: true });
+                }
+
+                draw();
+                return el('div', {}, chips, entry, options);
+            }
+
+            function valueEditor(rule, type) {
+                if (type === 'bool' || presence[rule.Operator]) {
+                    return el('div');
+                }
+                if (type === 'number' || dayOperators.includes(rule.Operator)) {
+                    var unit = type === 'number' ? fields[rule.Field][2] || '' : 'jours';
+                    return el('div', {},
+                        input('number', rule.Values[0] || '', function (v) { rule.Values = [v]; }, { step: 'any', min: 0, ariaLabel: 'Valeur' }),
+                        el('div', { className: 'fieldDescription', textContent: unit }));
+                }
+                if (type === 'date') {
+                    return input('date', rule.Values[0] || '', function (v) { rule.Values = [v]; }, { ariaLabel: 'Date' });
+                }
+                return chipsEditor(rule, type);
+            }
+
+            function renderRule(selection, rule, redraw) {
+                var type = fields[rule.Field][1];
+                var fieldSelect = el('select', { className: 'emby-select emby-select-withcolor', ariaLabel: 'Information' });
+                Object.entries(fieldGroups).forEach(function (group) {
+                    var node = el('optgroup', { label: group[0] });
+                    Object.entries(group[1]).forEach(function (f) { node.append(el('option', { value: f[0], textContent: f[1][0] })); });
+                    fieldSelect.append(node);
+                });
+                fieldSelect.value = rule.Field;
+                fieldSelect.addEventListener('change', function () {
+                    rule.Field = fieldSelect.value;
+                    rule.Operator = Object.keys(operators[fields[rule.Field][1]])[0];
+                    rule.Values = [];
+                    rule.AcceptMissing = false;
+                    redraw();
+                });
+
+                var operatorSelect = select(operators[type], rule.Operator, function (value) {
+                    // « 30 » jours n'a pas de sens comme date, et inversement.
+                    if (type === 'date' && dayOperators.includes(value) !== dayOperators.includes(rule.Operator)) {
+                        rule.Values = [];
+                    }
+                    rule.Operator = value;
+                    redraw();
+                });
+                operatorSelect.ariaLabel = 'Comparaison';
+
+                var value = el('div', {}, valueEditor(rule, type));
+                if (!noMissingOption.includes(rule.Operator)) {
+                    value.append(checkbox("Accepter si l'information manque", rule.AcceptMissing, function (v) { rule.AcceptMissing = v; }));
+                }
+
+                var remove = button('Retirer', function () {
+                    selection.Rules.splice(selection.Rules.indexOf(rule), 1);
+                    redraw();
+                });
+                return el('div', { className: 'sc-rule' }, fieldSelect, operatorSelect, value, remove);
+            }
+
+            function renderPreview(target, selection) {
+                var problem = findProblem(selection);
+                if (problem) {
+                    target.textContent = problem;
+                    return;
+                }
+                target.textContent = 'Calcul en cours…';
+                ApiClient.ajax({
+                    type: 'POST', url: ApiClient.getUrl('SelectionCustom/Preview'), data: JSON.stringify(selection),
+                    contentType: 'application/json', dataType: 'json'
+                }).then(function (result) {
+                    if (!result.Recipient) {
+                        target.textContent = "Aucun destinataire actif : cochez au moins un utilisateur.";
+                        return;
+                    }
+                    var items = result.Films.map(function (f) {
+                        var details = [f.Year, f.Rating ? f.Rating.toLocaleString('fr', { maximumFractionDigits: 1 }) + '/10' : null].filter(Boolean).join(', ');
+                        return el('li', { textContent: f.Name + (details ? ' (' + details + ')' : '') });
+                    });
+                    target.replaceChildren(
+                        el('strong', { textContent: result.Films.length + ' film(s) retenu(s) sur ' + result.MatchCount + ' possible(s), pour ' + result.Recipient }),
+                        el('ol', {}, ...items));
+                }).catch(function () {
+                    target.textContent = "L'aperçu a échoué. Consultez les journaux du serveur.";
+                });
+            }
+
+            function renderSelection(selection, open) {
+                var title = el('span', { className: 'sc-title' });
+                var summary = el('span', { className: 'sc-summary' });
+                var rules = el('div');
+                var preview = el('div', { className: 'sc-preview' });
+                preview.setAttribute('role', 'status');
+                var userHelp = el('div', { className: 'fieldDescription' });
+                var rotation = labelled('Renouveler le tirage tous les (jours)',
+                    input('number', selection.RotationDays, function (v) { selection.RotationDays = Number(v); }, { min: 1, max: 365 }));
+
+                function refreshHeader() {
+                    title.textContent = selection.Name || 'Sans nom';
+                    summary.textContent = [
+                        selection.Enabled ? null : 'désactivée',
+                        selection.Audience === 'Shared' ? 'partagée' : 'par utilisateur',
+                        selection.Rules.length + ' règle(s)', selection.Size + ' films au plus'
+                    ].filter(Boolean).join(' · ');
+                    userHelp.textContent = selection.Audience === 'Shared'
+                        ? "Si rien n'est coché, seul le premier administrateur voit la liste."
+                        : "Si rien n'est coché, chaque utilisateur actif reçoit sa liste.";
+                    rotation.hidden = !['Recommended', 'Random'].includes(selection.Order);
+                    rotation.style.display = rotation.hidden ? 'none' : '';
+                }
+
+                function set(property, convert) {
+                    return function (value) {
+                        selection[property] = convert ? convert(value) : value;
+                        refreshHeader();
+                    };
+                }
+
+                function drawRules() {
+                    rules.replaceChildren.apply(rules, selection.Rules.map(function (rule) { return renderRule(selection, rule, drawRules); }));
+                    refreshHeader();
+                }
+
+                var userBoxes = users.map(function (user) {
+                    var id = normalizeId(user.Id);
+                    return checkbox(user.Name, selection.UserIds.map(normalizeId).includes(id), function (checked) {
+                        selection.UserIds = selection.UserIds.filter(function (u) { return normalizeId(u) !== id; }).concat(checked ? [user.Id] : []);
+                    });
+                });
+
+                var card = el('details', { className: 'sc-card', open: open },
+                    el('summary', {}, title, summary),
+                    el('div', { className: 'sc-body' },
+                        checkbox('Activer cette sélection', selection.Enabled, set('Enabled')),
+                        el('div', { className: 'sc-grid' },
+                            labelled('Nom de la liste', input('text', selection.Name, set('Name'), { maxLength: 100 })),
+                            labelled('Type de liste', select(audiences, selection.Audience, set('Audience'))),
+                            labelled('Films à proposer', select(watchFilters, selection.Watch, set('Watch')))),
+                        el('h3', { textContent: 'Destinataires' }),
+                        el('div', {}, ...userBoxes), userHelp,
+                        el('h3', { textContent: 'Règles' }),
+                        select({ all: 'Le film doit respecter toutes les règles', any: 'Une seule règle respectée suffit' },
+                            selection.MatchAll ? 'all' : 'any', set('MatchAll', function (v) { return v === 'all'; })),
+                        rules,
+                        el('div', { className: 'sc-actions' }, button('Ajouter une règle', function () {
+                            selection.Rules.push({ Field: 'Genres', Operator: 'IsAny', Values: [], AcceptMissing: false });
+                            drawRules();
+                        })),
+                        el('h3', { textContent: 'Choix et ordre' }),
+                        el('div', { className: 'sc-grid' },
+                            labelled('Ordre', select(orders, selection.Order, set('Order'))),
+                            labelled('Nombre maximal de films', input('number', selection.Size, set('Size', Number), { min: 1, max: 500 })),
+                            rotation),
+                        checkbox('Ne proposer que le premier film de chaque saga', selection.FirstOfSaga, set('FirstOfSaga')),
+                        el('div', { className: 'sc-actions' },
+                            button('Aperçu', function () { renderPreview(preview, selection); }, 'button-submit'),
+                            button('Dupliquer', function () {
+                                var copy = newSelection(Object.assign({}, selection, { Id: newId(), Name: selection.Name + ' (copie)' }));
+                                selections.splice(selections.indexOf(selection) + 1, 0, copy);
+                                card.after(renderSelection(copy, true));
+                            }),
+                            button('Supprimer', function () {
+                                Dashboard.confirm('La liste de lecture sera supprimée à la prochaine mise à jour. Vos films ne sont pas touchés.',
+                                    'Supprimer « ' + selection.Name + ' » ?', function (confirmed) {
+                                        if (confirmed) {
+                                            selections.splice(selections.indexOf(selection), 1);
+                                            card.remove();
+                                        }
+                                    });
+                            })),
+                        preview));
+                drawRules();
+                return card;
+            }
+
+            // Donne le premier problème à corriger, ou null.
+            function findProblem(selection) {
+                var name = '« ' + (selection.Name || 'Sans nom') + ' » : ';
+                function outside(value, min, max) { return !Number.isInteger(value) || value < min || value > max; }
+                if (!selection.Name.trim()) {
+                    return name + 'donnez un nom à la liste.';
+                }
+                if (outside(selection.Size, 1, 500)) {
+                    return name + 'le nombre de films doit être compris entre 1 et 500.';
+                }
+                if (outside(selection.RotationDays, 1, 365)) {
+                    return name + 'le renouvellement doit être compris entre 1 et 365 jours.';
+                }
+                var incomplete = selection.Rules.find(function (rule) {
+                    return fields[rule.Field][1] !== 'bool' && !presence[rule.Operator] && !rule.Values.some(function (v) { return v.trim(); });
+                });
+                return incomplete ? name + 'la règle « ' + fields[incomplete.Field][0] + " » n'a pas de valeur." : null;
             }
 
             function load() {
                 Dashboard.showLoadingMsg();
-                Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers()]).then(function (results) {
-                    var config = results[0];
-                    form.querySelectorAll('[data-field]').forEach(function (input) {
-                        var value = config[input.dataset.field];
-                        if (input.type === 'checkbox') {
-                            input.checked = value;
-                        } else {
-                            input.value = Array.isArray(value) ? value.join(', ') : value;
+                suggestions = {};
+                Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers(), ApiClient.getCultures()]).then(function (results) {
+                    var names = new Intl.DisplayNames(['fr'], { type: 'language' });
+                    users = results[1];
+                    languages = {};
+                    results[2].forEach(function (culture) {
+                        if (culture.ThreeLetterISOLanguageName) {
+                            var two = culture.TwoLetterISOLanguageName;
+                            languages[culture.ThreeLetterISOLanguageName] = two && two.length === 2 ? names.of(two) : culture.DisplayName;
                         }
                     });
-                    form.querySelectorAll('[data-users]').forEach(function (container) {
-                        renderUsers(container, results[1], config[container.dataset.users] || []);
-                    });
+                    selections = results[0].Selections;
+                    page.querySelector('#scRefreshWhenWatched').checked = results[0].RefreshWhenWatched;
+                    list.replaceChildren.apply(list, selections.map(function (s) { return renderSelection(s, false); }));
                     Dashboard.hideLoadingMsg();
                 }).catch(showError);
-            }
-
-            function readForm(config) {
-                form.querySelectorAll('[data-field]').forEach(function (input) {
-                    var field = input.dataset.field;
-                    if (input.type === 'checkbox') {
-                        config[field] = input.checked;
-                    } else if (input.type === 'number') {
-                        config[field] = Number(input.value);
-                    } else if (listFields.includes(field)) {
-                        config[field] = input.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-                    } else {
-                        config[field] = input.value.trim();
-                    }
-                });
-                form.querySelectorAll('[data-users]').forEach(function (container) {
-                    config[container.dataset.users] = Array.from(container.querySelectorAll('input:checked'), function (i) { return i.value; });
-                });
-                return config;
             }
 
             function runTask() {
@@ -164,14 +490,31 @@
                 });
             }
 
+            Object.entries(templates).forEach(function (template) {
+                page.querySelector('#scTemplates').append(button(template[0], function () {
+                    var selection = newSelection(template[1]);
+                    var card = renderSelection(selection, true);
+                    selections.push(selection);
+                    list.append(card);
+                    card.scrollIntoView({ behavior: 'smooth' });
+                }));
+            });
+
             page.addEventListener('pageshow', load);
 
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
                 var run = e.submitter && e.submitter.value === 'run';
+                var problem = selections.map(findProblem).find(Boolean);
+                if (problem) {
+                    showError(problem);
+                    return;
+                }
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    return ApiClient.updatePluginConfiguration(pluginId, readForm(config));
+                    config.Selections = selections;
+                    config.RefreshWhenWatched = page.querySelector('#scRefreshWhenWatched').checked;
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
                 }).then(function (result) {
                     return run ? runTask().then(function () { return result; }) : result;
                 }).then(function (result) {

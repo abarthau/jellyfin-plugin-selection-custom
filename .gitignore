@@ -6,3 +6,4 @@ artifacts/
 *.user
 _github/
 copier-github.bat
+tester.bat

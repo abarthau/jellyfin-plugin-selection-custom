@@ -17,9 +17,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static Plugin? Instance { get; private set; }
 
-    public override string Name => "Sélection Films";
+    public override string Name => "Sélection Custom";
 
-    public override string Description => "Crée et tient à jour des listes de films à voir prochainement et à voir en famille.";
+    public override string Description => "Crée et tient à jour des listes de films selon vos propres règles.";
 
     // Ne jamais changer : Jellyfin identifie le plugin et sa configuration par ce GUID.
     public override Guid Id => Guid.Parse("72107376-c63b-4bae-b6e8-72793d61cc94");

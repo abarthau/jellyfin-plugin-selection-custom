@@ -40,7 +40,7 @@ jobs:
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "ZIP=selection-films_$VERSION.zip" >> "$GITHUB_ENV"
+          echo "ZIP=selection-custom_$VERSION.zip" >> "$GITHUB_ENV"
 
       - name: Tester
         run: dotnet run --project tests

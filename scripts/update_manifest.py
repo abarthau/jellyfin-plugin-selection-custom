@@ -8,10 +8,10 @@ from pathlib import Path
 
 PLUGIN = {
     "guid": "72107376-c63b-4bae-b6e8-72793d61cc94",
-    "name": "Sélection Films",
-    "overview": "Listes de films à voir prochainement et en famille",
-    "description": "Crée et tient à jour, à partir de votre bibliothèque, une liste de films "
-    "à voir prochainement pour chaque utilisateur et une liste à voir en famille.",
+    "name": "Sélection Custom",
+    "overview": "Listes de films créées selon vos propres règles",
+    "description": "Crée et tient à jour des listes de films à partir de règles sur le genre, la note, "
+    "l'âge, les acteurs, la langue, la qualité vidéo et bien d'autres informations.",
     "category": "General",
 }
 

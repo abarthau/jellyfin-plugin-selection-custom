@@ -9,9 +9,9 @@ public class RefreshSelectionsTask(SelectionService service) : IScheduledTask
 
     public string Key => "SelectionFilmsRefresh";
 
-    public string Description => "Met à jour les listes « À voir prochainement » et « À voir en famille ».";
+    public string Description => "Met à jour les listes de lecture créées à partir de vos sélections.";
 
-    public string Category => "Sélection Films";
+    public string Category => "Sélection Custom";
 
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
         => service.RefreshAsync(Plugin.Instance!.Configuration, progress, cancellationToken);

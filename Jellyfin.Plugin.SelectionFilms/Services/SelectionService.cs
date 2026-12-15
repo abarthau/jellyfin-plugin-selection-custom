@@ -5,14 +5,11 @@ using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.SelectionFilms.Configuration;
 using Jellyfin.Plugin.SelectionFilms.Selection;
-using MediaBrowser.Controller.Dto;
-using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Globalization;
 using MediaBrowser.Model.Playlists;
-using MediaBrowser.Model.Querying;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.SelectionFilms.Services;
@@ -22,54 +19,52 @@ public class SelectionService(
     ILibraryManager libraryManager,
     IUserManager userManager,
     IUserDataManager userDataManager,
+    ILocalizationManager localization,
     IPlaylistManager playlistManager,
     PlaylistStore store,
     ILogger<SelectionService> logger)
 {
-    private const string FamilyKey = "family";
+    public FilmLibrary OpenLibrary() => new(libraryManager, userDataManager, localization);
+
+    /// <summary>Calcule une sélection sans rien écrire, pour son premier destinataire.</summary>
+    /// <returns>Le destinataire et son résultat ; null si la sélection n'a pas de destinataire.</returns>
+    public (User Recipient, SelectionResult Result)? Preview(SelectionDefinition definition)
+    {
+        var target = GetTargets(definition, GetActiveUsers()).FirstOrDefault();
+        return target is null ? null : (target.Users[0], Compute(OpenLibrary(), definition, target));
+    }
 
     public async Task RefreshAsync(PluginConfiguration config, IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var activeUsers = userManager.GetUsers().Where(u => !u.HasPermission(PermissionKind.IsDisabled)).ToList();
+        var activeUsers = GetActiveUsers();
+        var library = OpenLibrary();
         var playlists = store.Load();
         var wanted = new HashSet<string>();
+        var work = config.Selections
+            .Where(s => s.Enabled)
+            .SelectMany(s => GetTargets(s, activeUsers).Select(t => (Definition: s, Target: t)))
+            .ToList();
 
-        var soonUsers = !config.SoonEnabled
-            ? []
-            : config.SoonUserIds.Length == 0
-                ? activeUsers
-                : activeUsers.Where(u => config.SoonUserIds.Contains(u.Id)).ToList();
-        var steps = soonUsers.Count + 1;
-
-        for (var i = 0; i < soonUsers.Count; i++)
+        var failures = 0;
+        for (var i = 0; i < work.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var user = soonUsers[i];
-            var key = "soon:" + user.Id.ToString("N", CultureInfo.InvariantCulture);
-            wanted.Add(key);
+            var (definition, target) = work[i];
+            wanted.Add(target.Key);
 
-            // L'échec d'un utilisateur ne doit pas priver les autres de leur liste.
+            // L'échec d'une sélection ne doit pas bloquer les autres ; sa liste reste telle quelle.
             try
             {
-                var films = SelectSoon(user, config);
-                await WritePlaylistAsync(playlists, key, config.SoonName, user, [], films).ConfigureAwait(false);
+                var films = Compute(library, definition, target).Films;
+                await WritePlaylistAsync(playlists, definition.Name, target, films).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Échec de la sélection de {User}", user.Username);
+                failures++;
+                logger.LogError(ex, "Échec de la sélection « {Name} » pour {User}", definition.Name, target.Users[0].Username);
             }
 
-            progress.Report(100.0 * (i + 1) / steps);
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var family = GetFamily(config, activeUsers);
-        if (family.Count > 0)
-        {
-            wanted.Add(FamilyKey);
-            var films = SelectFamily(family, config);
-            var shares = family.Skip(1).Select(u => new PlaylistUserPermissions(u.Id)).ToList();
-            await WritePlaylistAsync(playlists, FamilyKey, config.FamilyName, family[0], shares, films).ConfigureAwait(false);
+            progress.Report(100.0 * (i + 1) / (work.Count + 1));
         }
 
         // Retire les listes du plugin qui ne sont plus demandées.
@@ -81,135 +76,43 @@ public class SelectionService(
         }
 
         progress.Report(100);
+
+        if (failures > 0)
+        {
+            // Marque la tâche en échec dans le tableau de bord.
+            throw new InvalidOperationException($"{failures} liste(s) non mise(s) à jour : voir les erreurs précédentes du journal.");
+        }
     }
 
-    // Le premier membre possède la liste ; un administrateur est préféré.
-    private static List<User> GetFamily(PluginConfiguration config, List<User> activeUsers)
-    {
-        if (!config.FamilyEnabled)
-        {
-            return [];
-        }
+    private static SelectionResult Compute(FilmLibrary library, SelectionDefinition definition, Target target)
+        => FilmSelector.Select(library.GetCandidates(target.Users), definition, target.Key, DateTime.Now);
 
-        var administrators = activeUsers.Where(u => u.HasPermission(PermissionKind.IsAdministrator));
-        return config.FamilyUserIds.Length == 0
-            ? administrators.Take(1).ToList()
-            : activeUsers
-                .Where(u => config.FamilyUserIds.Contains(u.Id))
-                .OrderByDescending(u => u.HasPermission(PermissionKind.IsAdministrator))
+    private List<User> GetActiveUsers()
+        => userManager.GetUsers().Where(u => !u.HasPermission(PermissionKind.IsDisabled)).ToList();
+
+    private static List<Target> GetTargets(SelectionDefinition definition, List<User> activeUsers)
+    {
+        // Le premier utilisateur d'une liste partagée la possède ; un administrateur est préféré.
+        var byRole = activeUsers.OrderByDescending(u => u.HasPermission(PermissionKind.IsAdministrator)).ToList();
+        var chosen = byRole.Where(u => definition.UserIds.Contains(u.Id)).ToList();
+
+        if (definition.Audience == SelectionAudience.EachUser)
+        {
+            return (definition.UserIds.Length == 0 ? byRole : chosen)
+                .Select(u => new Target($"{definition.Id}:{u.Id.ToString("N", CultureInfo.InvariantCulture)}", [u]))
                 .ToList();
-    }
-
-    private IReadOnlyList<Film> SelectSoon(User user, PluginConfiguration config)
-    {
-        var library = LoadLibrary(user);
-        return FilmSelector.Select(
-            library.Films,
-            library.WatchedKeys,
-            FilmSelector.BuildTaste(library.Watched),
-            new Criteria
-            {
-                Size = config.SoonSize,
-                MinRating = config.SoonMinRating,
-                RotationDays = config.RotationDays,
-                Seed = user.Id.ToString("N", CultureInfo.InvariantCulture)
-            },
-            DateTime.Now);
-    }
-
-    private IReadOnlyList<Film> SelectFamily(List<User> family, PluginConfiguration config)
-    {
-        var libraries = family.Select(LoadLibrary).ToList();
-
-        // Seuls les films accessibles à chaque membre (bibliothèques, contrôle parental) sont proposés.
-        var films = libraries
-            .Skip(1)
-            .Select(l => l.Films.Select(f => f.Id).ToHashSet())
-            .Aggregate(libraries[0].Films.AsEnumerable(), (common, ids) => common.Where(f => ids.Contains(f.Id)));
-
-        var watched = new HashSet<string>(libraries[0].WatchedKeys);
-        foreach (var library in libraries.Skip(1))
-        {
-            if (config.FamilyUnseenByAll)
-            {
-                watched.UnionWith(library.WatchedKeys);
-            }
-            else
-            {
-                watched.IntersectWith(library.WatchedKeys);
-            }
         }
 
-        return FilmSelector.Select(
-            films.ToList(),
-            watched,
-            FilmSelector.BuildTaste(libraries.SelectMany(l => l.Watched)),
-            new Criteria
-            {
-                Size = config.FamilySize,
-                MinRating = config.FamilyMinRating,
-                RotationDays = config.RotationDays,
-                Seed = FamilyKey,
-                MaxAge = config.FamilyMaxAge,
-                AllowUnrated = config.FamilyAllowUnrated,
-                MaxMinutes = config.FamilyMaxMinutes,
-                RequiredGenres = config.FamilyGenres,
-                ExcludedGenres = config.FamilyExcludedGenres
-            },
-            DateTime.Now);
+        var users = definition.UserIds.Length == 0 ? byRole.Take(1).ToList() : chosen;
+        return users.Count == 0 ? [] : [new Target(definition.Id, users)];
     }
 
-    private UserLibrary LoadLibrary(User user)
+    private async Task WritePlaylistAsync(Dictionary<string, Guid> playlists, string name, Target target, IReadOnlyList<Film> films)
     {
-        // La requête liée à l'utilisateur applique ses droits d'accès et son contrôle parental.
-        var movies = libraryManager.GetItemList(new InternalItemsQuery(user)
-        {
-            IncludeItemTypes = [BaseItemKind.Movie],
-            Recursive = true,
-            IsVirtualItem = false,
-            DtoOptions = new DtoOptions(false) { Fields = [ItemFields.ProviderIds, ItemFields.Genres] }
-        }).OfType<Movie>().ToList();
-
-        var userData = userDataManager.GetUserDataBatch(movies, user);
-        var films = movies.Select(ToFilm).ToList();
-        var watched = films
-            .Where(f => userData.TryGetValue(f.Id, out var data) && data.Played)
-            .Select(f => (Film: f, Favorite: userData[f.Id].IsFavorite))
-            .ToList();
-
-        return new UserLibrary(films, watched, watched.Select(w => w.Film.Key).ToHashSet());
-    }
-
-    private static Film ToFilm(Movie movie)
-    {
-        var tmdb = movie.GetProviderId(MetadataProvider.Tmdb);
-        var saga = movie.GetProviderId(MetadataProvider.TmdbCollection);
-        return new Film
-        {
-            Id = movie.Id,
-            Name = movie.Name ?? string.Empty,
-            Genres = movie.Genres ?? [],
-            Rating = movie.CommunityRating ?? movie.CriticRating / 10,
-            Released = movie.PremiereDate
-                ?? (movie.ProductionYear is > 0 and < 9999 ? new DateTime(movie.ProductionYear.Value, 12, 31) : null),
-            Added = movie.DateCreated,
-            Age = movie.GetParentalRatingScore()?.Score,
-            Minutes = movie.RunTimeTicks is { } ticks ? (int)TimeSpan.FromTicks(ticks).TotalMinutes : null,
-            Saga = string.IsNullOrEmpty(saga) ? null : saga,
-            Key = string.IsNullOrEmpty(tmdb) ? movie.Id.ToString("N", CultureInfo.InvariantCulture) : "tmdb" + tmdb
-        };
-    }
-
-    private async Task WritePlaylistAsync(
-        Dictionary<string, Guid> playlists,
-        string key,
-        string name,
-        User owner,
-        List<PlaylistUserPermissions> shares,
-        IReadOnlyList<Film> films)
-    {
+        var owner = target.Users[0];
+        var shares = target.Users.Skip(1).Select(u => new PlaylistUserPermissions(u.Id)).ToList();
         var ids = films.Select(f => f.Id).ToList();
-        var playlist = playlists.TryGetValue(key, out var playlistId)
+        var playlist = playlists.TryGetValue(target.Key, out var playlistId)
             ? libraryManager.GetItemById(playlistId) as Playlist
             : null;
 
@@ -240,7 +143,7 @@ public class SelectionService(
             }).ConfigureAwait(false);
 
             // Enregistré aussitôt : une interruption ne doit pas laisser de liste orpheline.
-            playlists[key] = Guid.Parse(created.Id);
+            playlists[target.Key] = Guid.Parse(created.Id);
             store.Save(playlists);
             logger.LogInformation("Liste « {Name} » créée pour {User} ({Count} films)", name, owner.Username, ids.Count);
             return;
@@ -273,8 +176,6 @@ public class SelectionService(
         }
     }
 
-    private sealed record UserLibrary(
-        List<Film> Films,
-        List<(Film Film, bool Favorite)> Watched,
-        HashSet<string> WatchedKeys);
+    /// <summary>Une liste de lecture à tenir à jour : sa clé de suivi et ses destinataires.</summary>
+    private sealed record Target(string Key, List<User> Users);
 }
